@@ -34,17 +34,19 @@ Create directory if it doesn't exist yet."
       (make-directory directory t)
       (find-file file-name-full))))
 
-(defun insert-todo (keyword-number-in-sequence &optional demote)
+(defun insert-todo (keyword-number-in-sequence &optional demote base-level)
   "Insert todo heading with specified keyword and indentation.
 
 KEYWORD-NUMBER-IN-SEQUENCE is the number of org-todo-keyword in org-todo-keywords:
 ````
 (setq org-todo-keywords
-      '((sequence \"PROJECT(p)\" \"TODO(t)\" \"NEXT(n)\" \"WAIT(w@/!)\" 
-         \"DELEGATED(l@/!)\" \"MAYBE(m)\" \"|\" \"DONE(d)\" \"CANCELED(c@)\" \"FAILED(f@)\")))
+      \`((sequence \"PROJECT(p)\" \"TODO(t)\" \"NEXT(n)\" \"WAIT(w@/!)\" 
+         \"DELEGATED(l@/!)\" \"MAYBE(m)\" \"|\" \"DONE(d)\" \"CANCELED(c@)\" \"FAILED(f@)\"))
+)
 ````
 
-DEMOTE is how far the current task will demote (> 0) or promote (< 0) from the previous task.
+DEMOTE is how far the current task will demote (> 0) or promote (< 0) from BASE-LEVEL.
+BASE-LEVEL is the base heading level (default 1).
 
 In a template instead of typing
 ````
@@ -57,12 +59,21 @@ you can type
 %(insert-todo 3 1)Turn on the computer
 ````
 "
-  (with-temp-buffer
-    (org-mode)
-    (org-insert-todo-heading keyword-number-in-sequence)
-    (org-todo keyword-number-in-sequence)
-    (apply-heading-level-change demote)
-    (buffer-substring-no-properties (point-min) (point-max))))
+  (let* ((keyword (org-capture-helper--keyword-from-index keyword-number-in-sequence))
+         (level (+ (or base-level 1) (or demote 0)))
+         (stars (make-string level ?*)))
+    (concat stars " " keyword " ")))
+
+(defun org-capture-helper--keyword-from-index (index &optional todo-keywords)
+  "Return the keyword name for the given INDEX in org-todo-keywords.
+INDEX is 1-based. If TODO-KEYWORDS is nil, use the buffer-local org-todo-keywords."
+  (let* ((keywords (or todo-keywords org-todo-keywords))
+         (seq (cdr (assoc 'sequence keywords)))
+         (keyword-full (nth (1- index) seq)))
+    (when keyword-full
+      (substring keyword-full 0 (string-match "(" keyword-full)))))
+
+
 
 (defun kill-condition ()
   "Kill condition for inserting task.
@@ -83,19 +94,26 @@ DEMOTE specifies how many levels to demote (positive) or promote (negative)."
      ((< demote 0)
       (dotimes (_ (abs demote)) (org-do-promote))))))
 
-(defun todo (keyword demote)
+
+
+(defun todo (keyword demote base-level)
   "Create an org-todo heading with KEYWORD index and DEMOTE levels.
 KEYWORD is the index of the todo keyword to use.
-DEMOTE specifies how many levels to demote (positive) or promote (negative)."
-  (org-insert-todo-heading keyword)
-  (apply-heading-level-change demote))
+DEMOTE specifies how many levels to demote (positive) or promote (negative).
+BASE-LEVEL is the base heading level (default 1)."
+  (let* ((keyword-name (org-capture-helper--keyword-from-index keyword))
+         (level (+ (or base-level 1) (or demote 0)))
+         (stars (make-string level ?*)))
+    (concat stars " " keyword-name " ")))
 
-(defun insert-task (task &optional keyword demote)
+(defun insert-task (task &optional keyword demote base-level)
   "Insert TASK as an org heading.
-Optional KEYWORD specifies the todo keyword index to use.
-Optional DEMOTE specifies how many levels to demote (positive) or promote (negative)."
-  (todo keyword demote)
-  (insert task))
+Optional KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
+Optional DEMOTE specifies how many levels to demote (positive) or promote (negative).
+Optional BASE-LEVEL specifies the base heading level (default 1)."
+  (insert (todo keyword demote base-level))
+  (insert task)
+  (insert "\n"))
 
 
 
@@ -123,29 +141,33 @@ Optional DEMOTE specifies how many levels to demote (positive) or promote (negat
      ((eq answer ?3) (insert-tasks tasks-3 keyword demote))
      (t (kill-condition)))))
 
-(defun whether-insert-tasks (question true-tasks &optional false-tasks keyword demote)
+(defun whether-insert-tasks (question true-tasks &optional false-tasks keyword demote base-level)
   "Conditionally insert tasks based on yes/no response.
 Ask QUESTION and insert TRUE-TASKS if answer is yes, 
 or FALSE-TASKS if answer is no and FALSE-TASKS is provided.
-Optional KEYWORD specifies the todo keyword index to use.
-Optional DEMOTE specifies how many levels to demote (positive) or promote (negative)."
+Optional KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
+Optional DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
+Optional BASE-LEVEL specifies the base heading level (default 1)."
   (if (y-or-n-p question)
-      (insert-tasks true-tasks keyword demote)
+      (insert-tasks true-tasks (or keyword 1) (or demote 0) (or base-level 1))
     (if false-tasks
-        (insert-tasks false-tasks keyword demote)
+        (insert-tasks false-tasks (or keyword 1) (or demote 0) (or base-level 1))
       (kill-condition))))
 
-(defun insert-tasks (tasks keyword demote)
+(defun insert-tasks (tasks keyword demote base-level)
   "Insert multiple TASKS with specified KEYWORD and DEMOTE level.
 TASKS is a list of task descriptions.
-KEYWORD specifies the todo keyword index to use.
-DEMOTE specifies how many levels to demote (positive) or promote (negative)."
+KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
+DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
+BASE-LEVEL specifies the base heading level (default 1)."
   (kill-condition)
-  (let ((initial-demote demote))
+  (let ((initial-demote (or demote 0))
+        (kw (or keyword 1))
+        (bl (or base-level 1)))
     (dolist (task tasks)
-      (insert-task task keyword demote)
+      (insert-task task kw initial-demote bl)
       ;; Only apply the demote to the first task
-      (setq demote 0))))
+      (setq initial-demote 0))))
 
 (defun insert-org-capture-task (abbreviation &rest args)
   "Insert org-capture task using ABBREVIATION with extra arguments ARGS.
@@ -174,21 +196,18 @@ certain operations that only make sense during org-capture."
       (and (boundp 'org-capture-current-plist)
            org-capture-current-plist)))
 
-(defun org-capture-helper-auto-insert-tasks (condition-fn true-tasks &optional false-tasks keyword demote)
-  "Automatically insert tasks based on the result of evaluating CONDITION-FN.
-CONDITION-FN should be a function that returns a boolean value.
-If CONDITION-FN returns nil, insert TRUE-TASKS.
-If CONDITION-FN returns non-nil and FALSE-TASKS is provided, insert FALSE-TASKS instead.
+(defun org-capture-helper-auto-insert-tasks (condition true-tasks &optional false-tasks keyword demote)
+  "Automatically insert tasks based on a condition result or function.
+CONDITION can be either a boolean value or a function that returns a boolean.
+If CONDITION is non-nil/returns non-nil, insert TRUE-TASKS.
+If CONDITION is nil/returns nil and FALSE-TASKS is provided, insert FALSE-TASKS instead.
 TRUE-TASKS and FALSE-TASKS should be lists of strings, each representing a task to insert.
 This is similar to `whether-insert-tasks` but automatically decides based on
-the function's return value instead of asking the user."
-  ;; Kill the current line in capture context (like kill-condition)
-  ;; (when (org-capture-helper--in-capture-context-p)
-  ;;   (kill-condition))
-  
-  ;; Evaluate condition and return appropriate tasks
-  (let ((result (and (functionp condition-fn)
-                    (funcall condition-fn))))
+the condition instead of asking the user."
+  ;; Evaluate condition - handle both boolean results and functions
+  (let ((result (if (functionp condition)
+                    (funcall condition)
+                  condition)))
     (if result
       (insert-tasks true-tasks keyword demote)
       (if false-tasks
