@@ -154,20 +154,19 @@ Optional BASE-LEVEL specifies the base heading level (default 1)."
         (insert-tasks false-tasks (or keyword 1) (or demote 0) (or base-level 1))
       (kill-condition))))
 
-(defun insert-tasks (tasks keyword demote base-level)
+(defun insert-tasks (tasks keyword demote &optional base-level)
   "Insert multiple TASKS with specified KEYWORD and DEMOTE level.
 TASKS is a list of task descriptions.
 KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
 DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
-BASE-LEVEL specifies the base heading level (default 1)."
+Optional BASE-LEVEL specifies the base heading level (default 1).
+All tasks get the same heading level: BASE-LEVEL + DEMOTE."
   (kill-condition)
-  (let ((initial-demote (or demote 0))
-        (kw (or keyword 1))
-        (bl (or base-level 1)))
+  (let ((kw (or keyword 1))
+        (bl (or base-level 1))
+        (dm (or demote 0)))
     (dolist (task tasks)
-      (insert-task task kw initial-demote bl)
-      ;; Only apply the demote to the first task
-      (setq initial-demote 0))))
+      (insert-task task kw dm bl))))
 
 (defun insert-org-capture-task (abbreviation &rest args)
   "Insert org-capture task using ABBREVIATION with extra arguments ARGS.
