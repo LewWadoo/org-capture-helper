@@ -100,11 +100,13 @@ DEMOTE specifies how many levels to demote (positive) or promote (negative)."
   "Create an org-todo heading with KEYWORD index and DEMOTE levels.
 KEYWORD is the index of the todo keyword to use.
 DEMOTE specifies how many levels to demote (positive) or promote (negative).
-BASE-LEVEL is the base heading level (default 1)."
-  (let* ((keyword-name (org-capture-helper--keyword-from-index keyword))
-         (level (+ (or base-level 1) (or demote 0)))
-         (stars (make-string level ?*)))
-    (concat stars " " keyword-name " ")))
+BASE-LEVEL is the base heading level (default 1). If nil, no stars are added."
+  (let* ((keyword-name (org-capture-helper--keyword-from-index keyword)))
+    (if base-level
+        (let ((level (+ (or base-level 1) (or demote 0)))
+              (stars (make-string level ?*)))
+          (concat stars " " keyword-name " "))
+      (concat keyword-name " "))))
 
 (defun insert-task (task &optional keyword demote base-level)
   "Insert TASK as an org heading.
@@ -147,11 +149,12 @@ Ask QUESTION and insert TRUE-TASKS if answer is yes,
 or FALSE-TASKS if answer is no and FALSE-TASKS is provided.
 Optional KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
 Optional DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
-Optional BASE-LEVEL specifies the base heading level (default 1)."
+Optional BASE-LEVEL specifies the base heading level. If nil (default), no stars are added -
+the template should provide them. If specified, stars = BASE-LEVEL + DEMOTE."
   (if (y-or-n-p question)
-      (insert-tasks true-tasks (or keyword 1) (or demote 0) (or base-level 1))
+      (insert-tasks true-tasks (or keyword 1) (or demote 0) base-level)
     (if false-tasks
-        (insert-tasks false-tasks (or keyword 1) (or demote 0) (or base-level 1))
+        (insert-tasks false-tasks (or keyword 1) (or demote 0) base-level)
       (kill-condition))))
 
 (defun insert-tasks (tasks keyword demote &optional base-level)
@@ -159,14 +162,22 @@ Optional BASE-LEVEL specifies the base heading level (default 1)."
 TASKS is a list of task descriptions.
 KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
 DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
-Optional BASE-LEVEL specifies the base heading level (default 1).
-All tasks get the same heading level: BASE-LEVEL + DEMOTE."
-  (kill-condition)
-  (let ((kw (or keyword 1))
-        (bl (or base-level 1))
-        (dm (or demote 0)))
-    (dolist (task tasks)
-      (insert-task task kw dm bl))))
+Optional BASE-LEVEL specifies the base heading level. If nil (default), no stars are added -
+the template should provide them, and the function returns a concatenated string.
+If specified, stars = BASE-LEVEL + DEMOTE and tasks are inserted into buffer.
+All tasks get the same heading level."
+  (if base-level
+      (progn
+        (kill-condition)
+        (let ((kw (or keyword 1))
+              (bl base-level)
+              (dm (or demote 0)))
+          (dolist (task tasks)
+            (insert-task task kw dm bl))))
+    ;; Inline mode: return concatenated strings without stars
+    (let ((kw (or keyword 1))
+          (dm (or demote 0)))
+      (mapconcat (lambda (task) (concat (todo kw dm nil) task)) tasks "\n"))))
 
 (defun insert-org-capture-task (abbreviation &rest args)
   "Insert org-capture task using ABBREVIATION with extra arguments ARGS.
