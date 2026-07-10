@@ -103,9 +103,7 @@ DEMOTE specifies how many levels to demote (positive) or promote (negative).
 BASE-LEVEL is the base heading level (default 1). If nil, no stars are added."
   (let* ((keyword-name (org-capture-helper--keyword-from-index keyword)))
     (if base-level
-        (let ((level (+ (or base-level 1) (or demote 0)))
-              (stars (make-string level ?*)))
-          (concat stars " " keyword-name " "))
+        (concat (make-string (+ (or base-level 1) (or demote 0)) ?*) " " keyword-name " ")
       (concat keyword-name " "))))
 
 (defun insert-task (task &optional keyword demote base-level)
@@ -149,13 +147,31 @@ Ask QUESTION and insert TRUE-TASKS if answer is yes,
 or FALSE-TASKS if answer is no and FALSE-TASKS is provided.
 Optional KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
 Optional DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
-Optional BASE-LEVEL specifies the base heading level. If nil (default), no stars are added -
-the template should provide them. If specified, stars = BASE-LEVEL + DEMOTE."
-  (if (y-or-n-p question)
-      (insert-tasks true-tasks (or keyword 1) (or demote 0) base-level)
-    (if false-tasks
-        (insert-tasks false-tasks (or keyword 1) (or demote 0) base-level)
-      (kill-condition))))
+Optional BASE-LEVEL specifies the base heading level. If specified, uses that level.
+If nil (default) and in org-capture-mode: returns string for template.
+If nil (default) and in org-mode (not capture): inserts at point using current heading level (or 1)."
+  (let ((detected-base (cond
+                          (base-level base-level)
+                          ((bound-and-true-p org-capture-mode) nil)  ; template mode: return string
+                          ((and (derived-mode-p 'org-mode)
+                                (not (bound-and-true-p org-capture-mode)))
+                           ;; Use current heading level if on a heading line, else 1
+                           (save-excursion
+                             (beginning-of-line)
+                             (when (string-match "^\\*+ " (buffer-substring (point) (line-end-position)))
+                               (org-current-level))))
+                          (t nil))))  ; fallback: template mode
+    (let ((tasks-to-insert (if (y-or-n-p question)
+                               true-tasks
+                             (or false-tasks (progn (kill-condition) nil)))))
+      (when tasks-to-insert
+        (if detected-base
+            ;; Interactive in org buffer: delete current line and insert tasks at that level
+            (progn
+              (kill-whole-line)
+              (insert-tasks tasks-to-insert (or keyword 1) (or demote 0) detected-base))
+          ;; Template mode: return string for capture template
+          (insert-tasks tasks-to-insert (or keyword 1) (or demote 0) nil))))))
 
 (defun insert-tasks (tasks keyword demote &optional base-level)
   "Insert multiple TASKS with specified KEYWORD and DEMOTE level.
