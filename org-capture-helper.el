@@ -148,14 +148,17 @@ or FALSE-TASKS if answer is no and FALSE-TASKS is provided.
 Optional KEYWORD specifies the todo keyword index to use (default 1 = PROJECT).
 Optional DEMOTE specifies how many levels to demote (positive) or promote (negative) (default 0).
 Optional BASE-LEVEL specifies the base heading level. If specified, uses that level.
-If nil (default) and in org-capture-mode: returns string for template.
-If nil (default) and in org-mode (not capture): inserts at point using current heading level (or 1)."
+If nil (default) and in org-capture-mode during template expansion: returns string for template.
+If nil (default) and in org-mode (not capture or post-expansion): inserts at point using current heading level (or 1)."
   (let ((detected-base (cond
                           (base-level base-level)
-                          ((bound-and-true-p org-capture-mode) nil)  ; template mode: return string
+                          ((and (bound-and-true-p org-capture-mode)
+                                (bound-and-true-p org-capture-template))
+                           nil)  ; during template expansion: return string
                           ((and (derived-mode-p 'org-mode)
-                                (not (bound-and-true-p org-capture-mode)))
-                           ;; Use current heading level if on a heading line, else 1
+                                (or (not (bound-and-true-p org-capture-mode))
+                                    (not (bound-and-true-p org-capture-template))))
+                           ;; Interactive in org buffer: use current heading level
                            (save-excursion
                              (beginning-of-line)
                              (when (string-match "^\\*+ " (buffer-substring (point) (line-end-position)))
