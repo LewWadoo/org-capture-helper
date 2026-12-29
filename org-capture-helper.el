@@ -225,23 +225,43 @@ certain operations that only make sense during org-capture."
       (and (boundp 'org-capture-current-plist)
            org-capture-current-plist)))
 
-(defun org-capture-helper-auto-insert-tasks (condition true-tasks &optional false-tasks keyword demote)
+(defun org-capture-helper-auto-insert-tasks (condition true-tasks &optional false-tasks keyword demote replace-heading)
   "Automatically insert tasks based on a condition result or function.
 CONDITION can be either a boolean value or a function that returns a boolean.
 If CONDITION is non-nil/returns non-nil, insert TRUE-TASKS.
 If CONDITION is nil/returns nil and FALSE-TASKS is provided, insert FALSE-TASKS instead.
 TRUE-TASKS and FALSE-TASKS should be lists of strings, each representing a task to insert.
 This is similar to `whether-insert-tasks` but automatically decides based on
-the condition instead of asking the user."
-  ;; Evaluate condition - handle both boolean results and functions
-  (let ((result (if (functionp condition)
-                    (funcall condition)
-                  condition)))
-    (if result
-      (insert-tasks true-tasks keyword demote)
-      (if false-tasks
-        (insert-tasks false-tasks keyword demote)
-	(kill-condition)))))
+the condition instead of asking the user.
+With REPLACE-HEADING, replace the current Org question with sibling tasks
+at its level.  In this mode a task may also be a cons of its title and
+EVAL_EXPR string.  Keep other metadata on the first task.  An error or
+quit in CONDITION leaves the question intact."
+  (let* ((result (if (functionp condition) (funcall condition) condition))
+         (tasks (if result true-tasks false-tasks)))
+    (cond
+     ((and replace-heading tasks)
+      (org-back-to-heading t)
+      (let ((prefix (insert-todo (or keyword 1) demote (org-current-level))))
+        (atomic-change-group
+          (let ((first (car tasks)))
+            (beginning-of-line)
+            (delete-region (point) (line-end-position))
+            (insert prefix (if (consp first) (car first) first))
+            (if (cdr-safe first)
+                (org-entry-put nil "EVAL_EXPR" (cdr first))
+              (org-entry-delete nil "EVAL_EXPR")))
+          (org-end-of-subtree t t)
+          (dolist (task (cdr tasks))
+            (unless (bolp) (insert "\n"))
+            (insert prefix (if (consp task) (car task) task) "\n")
+            (forward-line -1)
+            (when (cdr-safe task)
+              (org-entry-put nil "EVAL_EXPR" (cdr task)))
+            (org-end-of-subtree t t)))))
+     ((or result false-tasks) (insert-tasks tasks keyword demote))
+     (t (kill-condition)))))
 
 (provide 'org-capture-helper)
 ;;; org-capture-helper.el ends here
+

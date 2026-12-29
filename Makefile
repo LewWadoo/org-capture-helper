@@ -40,3 +40,4 @@ package-test:	## Test package installation
 
 lint:	## Run basic linting
 	$(EMACS) -batch --eval "(progn (require 'bytecomp) (setq byte-compile-error-on-warn t) (batch-byte-compile))" $(SOURCES)
+
